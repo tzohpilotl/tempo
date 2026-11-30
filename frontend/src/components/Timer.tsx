@@ -96,8 +96,11 @@ export default function Timer({ projects, onEventLogged }: Props) {
                   value={taskDescription}
                   onChange={(e) => setTaskDescription(e.target.value)}
                   onKeyDown={(e) => {
-                      if (e.key === 'Enter' && !saving && !saved) {
-                          running ? handleStop() : handleStart();
+                      if (e.key === 'Enter') {
+                          // Stop the Enter keypress from following focus to the
+                          // pause button and clicking it right after start.
+                          e.preventDefault();
+                          if (!saving && !saved) running ? handleStop() : handleStart();
                       }
                   }}
                   maxLength={500}
@@ -111,8 +114,9 @@ export default function Timer({ projects, onEventLogged }: Props) {
                       onChange={(e) => setSelectedProjectId(e.target.value)}
                       disabled={saving}
                       onKeyDown={(e) => {
-                          if (e.key === 'Enter' && !saving && !saved) {
-                              running ? handleStop() : handleStart();
+                          if (e.key === 'Enter') {
+                              e.preventDefault();
+                              if (!saving && !saved) running ? handleStop() : handleStart();
                           }
                       }}
                   >
