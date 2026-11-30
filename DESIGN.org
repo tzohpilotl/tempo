@@ -90,6 +90,9 @@ devices][Sync in-progress session across devices]].
 ** TODO Sync in-progress session across devices                      :maybe:
 Delivered by [[*Sync in-progress session across devices][Sync in-progress session across devices]].
 
+** TODO MCP server capability                                        :maybe:
+Delivered by [[*Expose Tempo as an MCP server][Expose Tempo as an MCP server]].
+
 
 * Roadmap
 
@@ -303,6 +306,12 @@ final =paused_seconds= total alongside =started_at=/=stopped_at=, same request a
 needs no structural change — a session is still one row — just surface that it was paused (e.g. a
 badge/icon) and show the net duration, same as every other duration display.
 
+Hardening note [2026-11-30]: when a session starts, focus now lands on the pause button rather than
+the stop button (=Timer.tsx=, =useEffect= keyed on =running=). Stop commits the session irreversibly
+via =tracking.log()=, while pause is fully reversible; defaulting focus to the safer control means a
+stray Enter/Space after starting pauses instead of accidentally committing. Focus is always moved on
+start, including on a =localStorage=-restored session after refresh.
+
 ** TODO Sync in-progress session across devices                      :maybe:
 :PROPERTIES:
 :CREATED: [2026-11-02 Mon]
@@ -376,6 +385,34 @@ Hardens [[*Push notifications for reminders and events][Push notifications for r
 installed-PWA iOS 16.4+, so this is only worth doing if a real gap shows up later (push without the
 PWA installed, or native-only UI). See [[*Push Notifications Design][Push Notifications Design]]. Also weigh against the
 bandwidth constraint noted in [[*Compatibility][Compatibility]], which is why the app stays web-only for now.
+
+** TODO Expose Tempo as an MCP server                                :maybe:
+:PROPERTIES:
+:CREATED: [2026-11-04 Wed]
+:END:
+Delivers [[*MCP server capability][MCP server capability]]. Let an MCP-compatible client (Claude Desktop, Claude
+Code, etc.) drive Tempo via natural language — log/edit/delete sessions, list projects, read
+summaries — instead of only through the React frontend.
+
+Mechanically cheap: the business logic already lives in =TrackingService=/=ProjectRepository=,
+independent of the REST controllers, so an MCP tool layer would just be a thin adapter (tool call →
+existing DTO → existing service method → JSON result) using the official
+=@modelcontextprotocol/sdk=, mounted alongside Nest's HTTP adapter. Rough estimate: a few days total,
+mostly spent on auth rather than the tools themselves.
+
+The real cost is auth. MCP's recommended remote transport (Streamable HTTP) pairs with full OAuth
+2.1 in the spec — a second auth system alongside the existing Google-OAuth session-cookie login,
+and meaningfully more work than the tool layer itself. For a single-user deployment (already
+supported via =ALLOWED_EMAIL=), a single static API token checked per request is enough and is
+maybe an hour of work; going properly multi-user would also need a token-management UI that doesn't
+exist yet.
+
+One limitation regardless of auth approach: [[*Pause/resume tracking sessions][Pause/resume tracking sessions]]' running timer is
+deliberately client-only and never persisted until stop, so an MCP tool could act on *completed*
+sessions but could never see or control an in-progress browser timer.
+
+Not yet explored: the exact =@modelcontextprotocol/sdk= API shape, and which specific tools to
+expose first. Revisit before implementing.
 
 ** DONE Make the API client's cache and offline queue injectable dependencies
 :PROPERTIES:

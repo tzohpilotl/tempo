@@ -20,10 +20,17 @@ export default function Timer({ projects, onEventLogged }: Props) {
   const [error, setError] = useState<string | null>(null);
 
   const savedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pauseBtnRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => () => {
     if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
   }, []);
+
+  // When a session starts, move focus to the (safer) pause button so an
+  // accidental Enter/Space doesn't hit Stop and commit the session.
+  useEffect(() => {
+    if (running) pauseBtnRef.current?.focus();
+  }, [running]);
 
   const handleStart = () => {
     setError(null);
@@ -73,82 +80,88 @@ export default function Timer({ projects, onEventLogged }: Props) {
   ]);
 
   return (
-    <div className={styles.root}>
-      {/* Timer display */}
-      <div className={`${styles.display} ${running ? styles.running : ''}`}>
-        <span className={styles.time}>{formatTime(elapsed)}</span>
-        {running && !paused && <span className={styles.pulse} aria-hidden />}
+      <div className={styles.root}>
+          {/* Timer display */}
+          <div className={`${styles.display} ${running ? styles.running : ''}`}>
+              <span className={styles.time}>{formatTime(elapsed)}</span>
+              {running && !paused && <span className={styles.pulse} aria-hidden />}
+          </div>
+
+          {/* Inputs — task and project */}
+          <div className={styles.inputs}>
+              <input
+                  className={styles.taskInput}
+                  type="text"
+                  placeholder="What are you working on?"
+                  value={taskDescription}
+                  onChange={(e) => setTaskDescription(e.target.value)}
+                  onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !saving && !saved) {
+                          running ? handleStop() : handleStart();
+                      }
+                  }}
+                  maxLength={500}
+                  disabled={saving}
+              />
+
+              <div className={styles.projectRow}>
+                  <select
+                      className={styles.projectSelect}
+                      value={selectedProjectId}
+                      onChange={(e) => setSelectedProjectId(e.target.value)}
+                      disabled={saving}
+                      onKeyDown={(e) => {
+                          if (e.key === 'Enter' && !saving && !saved) {
+                              running ? handleStop() : handleStart();
+                          }
+                      }}
+                  >
+                      <option value="">No project</option>
+                      {projects.map((p) => (
+                          <option key={p.project_id} value={p.project_id}>
+                              {capitalize(p.name)}
+                          </option>
+                      ))}
+                  </select>
+              </div>
+          </div>
+
+          {error && <p className={styles.error}>{error}</p>}
+
+          <div className={styles.controls}>
+              {/* Pause / resume — only meaningful while running */}
+              {running && (
+                  <button
+                      ref={pauseBtnRef}
+                      className={styles.pauseBtn}
+                      onClick={paused ? resume : pause}
+                      disabled={saving || saved}
+                      aria-label={paused ? 'Resume timer' : 'Pause timer'}
+                      title={paused ? 'Resume timer' : 'Pause timer'}
+                  >
+                      {paused ? <ResumeIcon /> : <PauseIcon />}
+                  </button>
+              )}
+
+              {/* Play / Stop button */}
+              <button
+                  className={`${styles.playBtn} ${running ? styles.stopBtn : ''} ${saved ? styles.savedBtn : ''}`}
+                  onClick={running ? handleStop : handleStart}
+                  disabled={saving || saved}
+                  aria-label={running ? 'Stop timer' : 'Start timer'}
+              >
+                  {saving ? (
+                      <Spinner />
+                  ) : saved ? (
+                      <CheckIcon />
+                  ) : running ? (
+                      <StopIcon />
+                  ) : (
+                      <PlayIcon />
+                  )}
+              </button>
+          </div>
       </div>
-
-      {/* Inputs — task and project */}
-      <div className={styles.inputs}>
-        <input
-          className={styles.taskInput}
-          type="text"
-          placeholder="What are you working on?"
-          value={taskDescription}
-          onChange={(e) => setTaskDescription(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !saving && !saved) {
-              running ? handleStop() : handleStart();
-            }
-          }}
-          maxLength={500}
-          disabled={saving}
-        />
-
-        <div className={styles.projectRow}>
-          <select
-            className={styles.projectSelect}
-            value={selectedProjectId}
-            onChange={(e) => setSelectedProjectId(e.target.value)}
-            disabled={saving}
-          >
-            <option value="">No project</option>
-            {projects.map((p) => (
-              <option key={p.project_id} value={p.project_id}>
-                {capitalize(p.name)}
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
-
-      {error && <p className={styles.error}>{error}</p>}
-
-      <div className={styles.controls}>
-        {/* Pause / resume — only meaningful while running */}
-        {running && (
-          <button
-            className={styles.pauseBtn}
-            onClick={paused ? resume : pause}
-            disabled={saving || saved}
-            aria-label={paused ? 'Resume timer' : 'Pause timer'}
-            title={paused ? 'Resume timer' : 'Pause timer'}
-          >
-            {paused ? <ResumeIcon /> : <PauseIcon />}
-          </button>
-        )}
-
-        {/* Play / Stop button */}
-        <button
-          className={`${styles.playBtn} ${running ? styles.stopBtn : ''} ${saved ? styles.savedBtn : ''}`}
-          onClick={running ? handleStop : handleStart}
-          disabled={saving || saved}
-          aria-label={running ? 'Stop timer' : 'Start timer'}
-        >
-          {saving ? (
-            <Spinner />
-          ) : saved ? (
-            <CheckIcon />
-          ) : running ? (
-            <StopIcon />
-          ) : (
-            <PlayIcon />
-          )}
-        </button>
-      </div>
-    </div>
   );
 }
 
