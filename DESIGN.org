@@ -52,6 +52,9 @@ Delivered by [[*Offline support][Offline support]].
 ** DONE Installable app (PWA)
 Delivered by [[*PWA support][PWA support]].
 
+** TODO Browser extension for tracking sessions
+Delivered by [[*Browser extension for session tracking][Browser extension for session tracking]].
+
 ** TODO Push notifications for reminders and events
 Delivered by [[*Push notifications][Push notifications]]. Hardened by [[*Add native app support][Add native app
 support]].
@@ -99,6 +102,97 @@ Delivered by [[*Expose Tempo as an MCP server][Expose Tempo as an MCP server]].
 Open (TODO) items are listed first, in priority order, highest priority first. Completed (DONE)
 items are kept at the end of the list, in descending order by the date of their last TODO to DONE
 transition (most recently completed first), rather than mixed in with what's still open.
+
+** TODO Browser extension for session tracking
+:PROPERTIES:
+:CREATED: [2026-12-03 Thu]
+:END:
+Delivers [[*Browser extension for tracking sessions][Browser extension for tracking sessions]]. A Manifest V3 extension (Chrome and Firefox) whose
+popup is used to start, pause and stop sessions, replacing the always-open Tempo tab. Statistics,
+project management and configuration stay in the web app; the extension links out to it. Currently
+the next epic to be tackled.
+
+Open design questions, to be settled by Phase 1:
+
+- *Auth*: login is Google OAuth with an httpOnly =SameSite=lax= session cookie
+  ([[file:backend/src/main.ts][main.ts]]), and CORS allows a single origin. An extension page is cross-site to the app. Chrome
+  generally sends the cookie when the extension has =host_permissions= for the app's domain, but Firefox
+  behaves differently, and CORS would need to allow the =chrome-extension://<id>= origin. Fallback: a
+  token flow where the extension opens the web app to log in and receives an API token (new backend
+  work).
+- *Running-timer location*: today the running timer is =localStorage= client state in
+  [[file:frontend/src/context/timer.tsx][context/timer.tsx]], which the extension cannot see. Initial stance: tracking happens mainly in the
+  extension, but tracking in the web app stays available for now (undecided whether to remove it
+  later). Until then, a session running in one is invisible to the other, so using both at once can
+  produce overlapping sessions — the same limitation [[*Sync in-progress session across devices][Sync in-progress session across devices]]
+  describes across devices, and which that item would fix.
+- *Offline*: the web app has an offline queue ([[*Offline support][Offline support]]). The extension skips offline support
+  at first, and reuses the queue code via a shared module later if needed.
+- *Code sharing*: the repo has no workspace setup. The popup is a small separate Vite build importing
+  types and the API client from =frontend/src=.
+
+As with [[*Pause/resume tracking sessions][Pause/resume tracking sessions]], the extension only calls the backend once at stop, with
+=started_at=, =stopped_at= and =paused_seconds= in the existing =create= call.
+
+*** DONE Phase 1 — Auth spike
+:PROPERTIES:
+:CREATED: [2026-12-03 Thu]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-12-03 Thu 15:09]
+:END:
+Minimal popup that calls =/api/auth/me= using the existing session cookie in Chrome and Firefox.
+Decide between cookie reuse (plus a CORS allowance for the extension origin) and a token flow, and
+record the decision here.
+
+Spike lives in =extension/=. Findings so far [2026-12-03]:
+- Firefox 161, =http://localhost:5173=: cookie reuse works (=/api/auth/me= returned 200 with no backend
+  or CORS changes). The fetch from the popup with =credentials: "include"= carried the =SameSite=lax=
+  cookie.
+- Firefox MV3 does not grant host permissions at install, so the extension must call
+  =permissions.request= (as the first await in a user-gesture handler) and the pattern must be
+  protocol + hostname only, with no port. Phase 2 needs an onboarding step for this prompt.
+- Firefox 161, production domain (=https=, =secure= cookie, behind Cloudflare/Caddy): cookie reuse
+  works there too, no backend or CORS changes.
+- Chromium (Chrome/158), =http://localhost:5173= and the production domain: cookie reuse works, same
+  result as Firefox. All four browser/origin combinations tested pass.
+
+*Decision*: reuse the existing session cookie. No token flow, no backend or CORS changes needed.
+The extension calls the API with =credentials: "include"= and relies on =host_permissions=.
+
+*** DONE Phase 2 — Popup tracker
+:PROPERTIES:
+:CREATED: [2026-12-03 Thu]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-12-03 Thu 15:30]
+:END:
+Project picker, start, pause/resume and stop, with elapsed time shown in the popup and on the toolbar
+badge. Timer state lives in =chrome.storage= so it survives the popup closing. Includes a link to
+the web app for statistics and configuration.
+
+Implementation notes [2026-12-03]: lives in =extension/= (Vite + React + TypeScript, built to
+=extension/dist=, loaded unpacked). It imports types, =formatTime= and the theme CSS from =frontend/=
+but has its own small API client, since the web client pulls in the IndexedDB offline queue and push
+utilities (offline is Phase 3). Timer logic is pure functions in =timerState.ts= (unit tested), using
+the same model as =context/timer.tsx=. Session state is in =chrome.storage.local=; the background
+script only updates the badge (whole minutes, =II= while paused) off storage changes plus a
+one-shot alarm re-armed for each elapsed minute. Unlike the web app, Stop clears the stored session
+only after the server accepts it, so a failed save never loses the session.
+
+When the server is unreachable while a session is running, the popup stays usable: it shows the
+tracker with a retry banner (pause/resume work, Stop fails with a retry message and keeps the
+session), using a cached project list. With no running session it shows a full-screen unreachable
+state instead. Verified manually in Firefox against localhost: connect/permission flow, start/pause/
+resume/stop, popup close/reopen mid-session, badge, a 409 overlap rejection (session kept, "Discard
+session" offered) and a stopped server. The popup itself has not been run in Chromium or against the
+production domain; Phase 1 covered cookie reuse there.
+
+*** TODO Phase 3 — Polish and packaging                              :maybe:
+:PROPERTIES:
+:CREATED: [2026-12-03 Thu]
+:END:
+Offline handling, error/logged-out states, and Chrome Web Store / Firefox add-on packaging.
 
 ** TODO Push notifications
 :PROPERTIES:

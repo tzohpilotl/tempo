@@ -1,0 +1,18 @@
+{
+  "manifest_version": 3,
+  "name": "Tempo",
+  "version": "0.1.0",
+  "description": "Track Tempo sessions from your toolbar.",
+  "icons": { "48": "icons/icon-48.png", "128": "icons/icon-128.png" },
+  "action": { "default_popup": "popup.html", "default_title": "Tempo" },
+  "permissions": ["storage", "alarms"],
+  "optional_host_permissions": ["http://localhost/*", "https://*/*"],
+  "background": {
+    "service_worker": "background.js",
+    "scripts": ["background.js"],
+    "type": "module"
+  },
+  "browser_specific_settings": {
+    "gecko": { "id": "tempo@tempo-app.local" }
+  }
+}
